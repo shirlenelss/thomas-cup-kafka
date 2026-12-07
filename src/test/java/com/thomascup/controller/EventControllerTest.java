@@ -17,6 +17,8 @@ import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -61,8 +63,10 @@ class EventControllerTest {
         mockMvc.perform(post("/events")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(event)))
-                .andExpect(status().isBadRequest());
-        }
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("timestamp must be in the past or present"));
+        verify(eventService, never()).addEvent(any());
+    }
 
     @Test
     void createEvent_emptyTrackingId_returns400BadRequest() throws Exception {
@@ -73,7 +77,9 @@ class EventControllerTest {
         mockMvc.perform(post("/events")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(event)))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("trackingId is mandatory"));
+        verify(eventService, never()).addEvent(any());
     }
 
     @Test
@@ -135,7 +141,66 @@ class EventControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(invalidJson))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("trackingId is mandatory"));;
+                .andExpect(jsonPath("$.error").value("trackingId is mandatory"));
 
+    }
+
+    @Test
+    void createEvent_whitespaceTrackingId_returns400() throws Exception {
+        mockMvc.perform(post("/events").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"trackingId":"   ","status":"S","timestamp":"2025-01-05T12:30:00Z"}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("trackingId is mandatory"));
+        verify(eventService, never()).addEvent(any());
+    }
+
+    @Test
+    void createEvent_missingTimestamp_returns400NotServerError() throws Exception {
+        mockMvc.perform(post("/events").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"trackingId":"PN1","status":"S"}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("timestamp is mandatory"));
+        verify(eventService, never()).addEvent(any());
+    }
+
+    @Test
+    void createEvent_multipleViolations_listsAllSorted() throws Exception {
+        mockMvc.perform(post("/events").contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error")
+                        .value("status is mandatory; timestamp is mandatory; trackingId is mandatory"));
+    }
+
+    @Test
+    void createEvent_malformedJson_returns400WithMessage() throws Exception {
+        mockMvc.perform(post("/events").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"trackingId":"PN1","status":"S","timestamp":"yesterday"}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+        verify(eventService, never()).addEvent(any());
+    }
+
+    @Test
+    void createEventFlexible_futureTimestamp_returns400() throws Exception {
+        String future = Instant.now().plusSeconds(3600).toString();
+        mockMvc.perform(post("/events/flexible").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"trackingId\":\"PN1\",\"status\":\"S\",\"timestamp\":\"" + future + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("timestamp must be in the past or present"));
+        verify(eventService, never()).addEvent(any());
+    }
+
+    @Test
+    void createEventFlexible_epochMillis_returns201() throws Exception {
+        Instant t = Instant.parse("2025-01-05T12:30:00Z");
+        when(eventService.addEvent(any(TrackingEvent.class))).thenAnswer(inv -> inv.getArgument(0));
+        mockMvc.perform(post("/events/flexible").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"trackingId\":\"PN1\",\"status\":\"S\",\"timestamp\":" + t.toEpochMilli() + "}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.timestamp").value(t.toString()));
     }
 }
