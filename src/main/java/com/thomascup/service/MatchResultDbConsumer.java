@@ -17,6 +17,11 @@ public class MatchResultDbConsumer {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    // Stale-result guard: only overwrite when the incoming result is not older than the stored one.
+    // Lives in the DB (not producer memory) so it holds across replicas and restarts.
+    static final String NOT_STALE =
+            " WHERE match_results.matchDateTime IS NULL OR match_results.matchDateTime <= EXCLUDED.matchDateTime";
+
     @KafkaListener(topics = "thomas-cup-matches", groupId = "db-writer-group", containerFactory = "matchResultKafkaListenerContainerFactory", id = "thomas-cup-db-main")
     public void saveLatestToDb(ConsumerRecord<String, MatchResult> record) {
         try {
@@ -26,7 +31,8 @@ public class MatchResultDbConsumer {
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?) " +
                     "ON CONFLICT (id, gameNumber) DO UPDATE SET " +
                     "teamA = EXCLUDED.teamA, teamB = EXCLUDED.teamB, teamAScore = EXCLUDED.teamAScore, " +
-                    "teamBScore = EXCLUDED.teamBScore, winner = EXCLUDED.winner, matchDateTime = EXCLUDED.matchDateTime";
+                    "teamBScore = EXCLUDED.teamBScore, winner = EXCLUDED.winner, matchDateTime = EXCLUDED.matchDateTime" +
+                    NOT_STALE;
             jdbcTemplate.update(sql,
                     matchResult.getId(),
                     matchResult.getTeamA(),
@@ -65,7 +71,8 @@ public class MatchResultDbConsumer {
     public void updateScoreInDb(ConsumerRecord<String, Object> record) {
         MatchResult matchResult = extractMatchResult(record.value());
         String sql = "INSERT INTO match_results (id, teamA, teamB, teamAScore, teamBScore, winner, matchDateTime, gameNumber) VALUES (?, ?, ?, ?, ?, ?, ?, ?) " +
-                "ON CONFLICT (id, gameNumber) DO UPDATE SET teamAScore = EXCLUDED.teamAScore, teamBScore = EXCLUDED.teamBScore, winner = EXCLUDED.winner, matchDateTime = EXCLUDED.matchDateTime";
+                "ON CONFLICT (id, gameNumber) DO UPDATE SET teamAScore = EXCLUDED.teamAScore, teamBScore = EXCLUDED.teamBScore, winner = EXCLUDED.winner, matchDateTime = EXCLUDED.matchDateTime" +
+                NOT_STALE;
         jdbcTemplate.update(sql,
                 matchResult.getId(),
                 matchResult.getTeamA(),

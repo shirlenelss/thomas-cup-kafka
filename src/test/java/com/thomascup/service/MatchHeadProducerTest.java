@@ -43,12 +43,13 @@ public class MatchHeadProducerTest {
     }
 
     @Test
-    public void testIdempotency() {
+    public void testIdenticalHeadsAreSentEachTime() {
+        // Producer holds no state: duplicates are absorbed by the idempotent DB upsert downstream.
         MatchScores scores1 = new MatchScores(1, 21, 19, "TeamA");
         MatchHead head1 = new MatchHead("match-1", "TeamA", "TeamB", LocalDateTime.now(), List.of(scores1));
         matchHeadProducer.sendMatchHead(head1);
-        matchHeadProducer.sendMatchHead(head1); // Should not send again
-        verify(kafkaTemplate, times(1)).send("thomas-cup-matches", "match-1", head1);
+        matchHeadProducer.sendMatchHead(head1);
+        verify(kafkaTemplate, times(2)).send("thomas-cup-matches", "match-1", head1);
     }
 }
 

@@ -7,6 +7,7 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.kafka.core.KafkaTemplate;
 
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -41,31 +42,15 @@ public class MatchResultProducerTest {
     }
 
     @Test
-    public void testIdempotency() {
-        MatchResult result1 = new MatchResult(
-            "match-1",
-            "TeamA",
-            "TeamB",
-            3,
-            2,
-            "TeamA",
-            java.time.LocalDateTime.of(2025, 6, 6, 10, 0),
-            1
+    public void testIdenticalResultsAreSentEachTime() {
+        // Producer holds no state: duplicates are absorbed by the idempotent DB upsert downstream.
+        MatchResult result = new MatchResult(
+            "match-1", "TeamA", "TeamB", 3, 2, "TeamA",
+            java.time.LocalDateTime.of(2025, 6, 6, 10, 0), 1
         );
-        MatchResult result2 = new MatchResult(
-            "match-1",
-            "TeamA",
-            "TeamB",
-            3,
-            2,
-            "TeamA",
-            java.time.LocalDateTime.of(2025, 6, 6, 10, 0),
-            1
-        );
-        matchResultProducer.sendMatchResult(result1);
-        matchResultProducer.sendMatchResult(result2);
-        // Should only send once for identical id and matchDateTime
-        verify(kafkaTemplate).send("thomas-cup-matches", "match-1:1", result1);
+        matchResultProducer.sendMatchResult(result);
+        matchResultProducer.sendMatchResult(result);
+        verify(kafkaTemplate, times(2)).send("thomas-cup-matches", "match-1:1", result);
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.thomascup.integration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thomascup.model.MatchResult;
+import com.thomascup.service.MatchResultDbConsumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -14,6 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpEntity;
@@ -50,6 +52,11 @@ public class MatchResultIntegrationTest {
     private ObjectMapper objectMapper;
 
     private EmbeddedKafkaBroker embeddedKafkaBroker;
+
+    // This test covers HTTP -> Kafka only. Mocking the DB consumer keeps its @KafkaListeners from
+    // writing to H2 (no schema, no ON CONFLICT ... DO UPDATE). DB SQL is covered by MatchResultDbConsumerPostgresTest.
+    @MockBean
+    private MatchResultDbConsumer matchResultDbConsumer;
 
     private static RestTemplate restTemplate;
 

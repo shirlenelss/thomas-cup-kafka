@@ -47,7 +47,8 @@ public class MatchResultDbConsumerTest {
         ArgumentCaptor<Object> argCaptor = ArgumentCaptor.forClass(Object.class);
         verify(jdbcTemplate).update(sqlCaptor.capture(), argCaptor.capture(), argCaptor.capture(), argCaptor.capture(), argCaptor.capture(), argCaptor.capture(), argCaptor.capture(), argCaptor.capture(), argCaptor.capture());
         assertEquals("INSERT INTO match_results (id, teamA, teamB, teamAScore, teamBScore, winner, matchDateTime, gameNumber) VALUES (?, ?, ?, ?, ?, ?, ?, ?) " +
-                "ON CONFLICT (id, gameNumber) DO UPDATE SET teamAScore = EXCLUDED.teamAScore, teamBScore = EXCLUDED.teamBScore, winner = EXCLUDED.winner, matchDateTime = EXCLUDED.matchDateTime", sqlCaptor.getValue());
+                "ON CONFLICT (id, gameNumber) DO UPDATE SET teamAScore = EXCLUDED.teamAScore, teamBScore = EXCLUDED.teamBScore, winner = EXCLUDED.winner, matchDateTime = EXCLUDED.matchDateTime" +
+                " WHERE match_results.matchDateTime IS NULL OR match_results.matchDateTime <= EXCLUDED.matchDateTime", sqlCaptor.getValue());
     }
 }
 

@@ -6,10 +6,13 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
 import org.springframework.stereotype.Service;
 
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * Sends match results keyed by {@code id:gameNumber}. No in-memory dedup: duplicates are handled by
+ * the idempotent producer (retries) and the idempotent DB upsert in {@link MatchResultDbConsumer},
+ * which also ignores stale results. That works across replicas and restarts and holds no state.
+ */
 @Service
 @Deprecated // Use MatchHeadProducer instead
 public class MatchResultProducer {
@@ -18,29 +21,8 @@ public class MatchResultProducer {
     @Autowired
     private KafkaTemplate<String, MatchResult> kafkaTemplate;
 
-    // In-memory store for idempotency: id+gameNumber -> last processed MatchResult
-    private final Map<String, MatchResult> latestResults = new ConcurrentHashMap<>();
-
-    /**
-     * @return the send future, or null if the result was skipped as a duplicate
-     */
     public CompletableFuture<SendResult<String, MatchResult>> sendMatchResult(MatchResult matchResult) {
         String key = matchResult.getId() + ":" + matchResult.getGameNumber();
-        MatchResult last = latestResults.get(key);
-        boolean shouldSend = false;
-        if (last == null) {
-            shouldSend = true;
-        } else if (matchResult.getMatchDateTime() != null && last.getMatchDateTime() != null) {
-            // Only send if the new event is newer or the score has changed
-            shouldSend = matchResult.getMatchDateTime().isAfter(last.getMatchDateTime()) ||
-                matchResult.getTeamAScore() != last.getTeamAScore() ||
-                matchResult.getTeamBScore() != last.getTeamBScore();
-        }
-        if (shouldSend) {
-            CompletableFuture<SendResult<String, MatchResult>> future = kafkaTemplate.send(TOPIC, key, matchResult);
-            latestResults.put(key, matchResult);
-            return future;
-        }
-        return null;
+        return kafkaTemplate.send(TOPIC, key, matchResult);
     }
 }
